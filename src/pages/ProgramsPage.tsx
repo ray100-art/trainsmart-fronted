@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { listPrograms, createProgram, updateProgram, seedPrograms } from '@/api/programs'
@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getApiErrorMessage } from '@/lib/utils'
+import { formErrorSummary } from '@/lib/form'
 import { BookOpen, RefreshCw } from 'lucide-react'
 
 const schema = z.object({
@@ -36,10 +37,11 @@ export function ProgramsPage() {
     queryFn: () => listPrograms(false),
   })
 
-  const { register, handleSubmit, setValue, watch, reset, formState: { isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, control, reset, formState: { isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { category: 'HTS' },
   })
+  const watched = useWatch({ control })
 
   const seedMut = useMutation({
     mutationFn: seedPrograms,
@@ -64,7 +66,11 @@ export function ProgramsPage() {
   const toggleMut = useMutation({
     mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
       updateProgram(id, { is_active }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['programs'] }),
+    onSuccess: () => {
+      setError('')
+      queryClient.invalidateQueries({ queryKey: ['programs'] })
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
   })
 
   return (
@@ -105,7 +111,7 @@ export function ProgramsPage() {
             <form onSubmit={handleSubmit((d) => createMut.mutate({
               ...d,
               duration_days: d.duration_days ? Number(d.duration_days) : undefined,
-            }))} className="grid gap-4 sm:grid-cols-2">
+            }), (errs) => setError(formErrorSummary(errs)))} className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="code">Program code</Label>
                 <Input id="code" placeholder="e.g. NHITC-HTS-01" {...register('code')} />
@@ -120,7 +126,7 @@ export function ProgramsPage() {
               </div>
               <div className="space-y-2">
                 <Label>Category</Label>
-                <Select value={watch('category')} onValueChange={(v) => setValue('category', v)}>
+                <Select value={watched.category} onValueChange={(v) => setValue('category', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {CATEGORIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}

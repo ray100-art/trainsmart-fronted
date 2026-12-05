@@ -25,3 +25,6 @@ export const CADRE_OPTIONS = [
   'Nurse', 'Clinical Officer', 'Doctor', 'Lab Technologist',
   'Pharmacist', 'Community Health Worker', 'Counsellor', 'Other',
 ]
+
+/** Post-test score needed for a certificate. Must match the backend (certificate_service). */
+export const PASS_MARK = 80

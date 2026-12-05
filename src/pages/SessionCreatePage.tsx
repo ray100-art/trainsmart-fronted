@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -53,15 +53,16 @@ export function SessionCreatePage() {
   })
   const sponsors = sponsorsData?.items ?? []
 
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, control, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       county: user?.county ?? '',
       status: 'UPCOMING',
     },
   })
+  const watched = useWatch({ control })
 
-  const selectedCounty = watch('county') || user?.county || ''
+  const selectedCounty = watched.county || user?.county || ''
   const { data: facilitiesData } = useQuery({
     queryKey: ['facilities', selectedCounty],
     queryFn: () => listFacilities({ county: selectedCounty || undefined, active_only: true, limit: 200 }),
@@ -112,7 +113,7 @@ export function SessionCreatePage() {
             <div className="space-y-2">
               <Label>Training program</Label>
               <Select
-                value={watch('program_id')}
+                value={watched.program_id}
                 onValueChange={(v) => setValue('program_id', v)}
                 disabled={programsLoading || programs.length === 0}
               >
@@ -145,7 +146,7 @@ export function SessionCreatePage() {
                     <p className="text-xs text-gray-500">County is locked to your assigned county.</p>
                   </>
                 ) : (
-                  <Select value={watch('county')} onValueChange={(v) => { setValue('county', v); setValue('facility', '') }}>
+                  <Select value={watched.county} onValueChange={(v) => { setValue('county', v); setValue('facility', '') }}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select county" />
                     </SelectTrigger>
@@ -161,7 +162,7 @@ export function SessionCreatePage() {
               <div className="space-y-2">
                 <Label htmlFor="facility">Facility</Label>
                 {facilities.length > 0 ? (
-                  <Select value={watch('facility') || undefined} onValueChange={(v) => setValue('facility', v)}>
+                  <Select value={watched.facility || undefined} onValueChange={(v) => setValue('facility', v)}>
                     <SelectTrigger>
                       <SelectValue placeholder="Select facility" />
                     </SelectTrigger>
@@ -197,7 +198,7 @@ export function SessionCreatePage() {
             <div className="space-y-2">
               <Label>Sponsor (optional)</Label>
               <Select
-                value={watch('sponsor_id') || 'none'}
+                value={watched.sponsor_id || 'none'}
                 onValueChange={(v) => setValue('sponsor_id', v === 'none' ? undefined : v)}
               >
                 <SelectTrigger>
@@ -229,7 +230,7 @@ export function SessionCreatePage() {
 
             <div className="space-y-2">
               <Label>Status</Label>
-              <Select value={watch('status')} onValueChange={(v) => setValue('status', v as FormData['status'])}>
+              <Select value={watched.status} onValueChange={(v) => setValue('status', v as FormData['status'])}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

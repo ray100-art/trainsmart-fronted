@@ -1,5 +1,5 @@
 import type { SessionSummary } from '@/types'
-import { statusBadgeVariant } from '@/components/ui/badge'
+import { statusBadgeVariant } from '@/lib/status'
 import { formatDate } from '@/lib/utils'
 import { Link } from 'react-router-dom'
 import { CalendarDays, MapPin, Users, ArrowRight, BookOpen } from 'lucide-react'

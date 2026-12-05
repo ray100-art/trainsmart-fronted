@@ -5,7 +5,8 @@ import { listCertificatePipeline, signCertificates, type CertificatePipelineTab 
 import { useAuth } from '@/hooks/useAuth'
 import { hasPermission } from '@/lib/roles'
 import { Button } from '@/components/ui/button'
-import { Badge, statusBadgeVariant } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
+import { statusBadgeVariant } from '@/lib/status'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatDate, getApiErrorMessage } from '@/lib/utils'
 import { Award, ChevronLeft, ChevronRight, ExternalLink, PenLine } from 'lucide-react'
@@ -42,6 +43,8 @@ export function CertificatesPage() {
     mutationFn: signCertificates,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['certificates-pipeline'] })
+      queryClient.invalidateQueries({ queryKey: ['session'] })
+      queryClient.invalidateQueries({ queryKey: ['sessions'] })
       setError('')
     },
     onError: (err) => setError(getApiErrorMessage(err)),

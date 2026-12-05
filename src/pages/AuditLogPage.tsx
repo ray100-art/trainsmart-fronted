@@ -4,7 +4,7 @@ import { getAuditLogs } from '@/api/audit'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { formatDate } from '@/lib/utils'
+import { formatDateTime } from '@/lib/utils'
 import { ScrollText, ChevronLeft, ChevronRight } from 'lucide-react'
 
 const PAGE_SIZE = 25
@@ -90,7 +90,7 @@ export function AuditLogPage() {
               {data.items.map((entry) => (
                 <tr key={entry.id} className="hover:bg-gray-50/80">
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-gray-500">
-                    {entry.created_at ? formatDate(entry.created_at) : '—'}
+                    {entry.created_at ? formatDateTime(entry.created_at) : '—'}
                   </td>
                   <td className="px-4 py-3 text-gray-900">{entry.user_name ?? 'System'}</td>
                   <td className="px-4 py-3">

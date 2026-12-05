@@ -21,8 +21,8 @@ export async function toggleAttendance(sessionId: string, participantId: string)
 }
 
 export async function updateScores(sessionId: string, participantId: string, payload: {
-  pre_test_score: number
-  post_test_score: number
+  pre_test_score?: number
+  post_test_score?: number
 }) {
   const { data } = await api.patch<Participant>(
     `/sessions/${sessionId}/participants/${participantId}/scores`,

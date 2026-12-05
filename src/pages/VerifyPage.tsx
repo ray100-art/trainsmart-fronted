@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { verifyCertificate } from '@/api/certificates'
 import { BrandLogo, KenyaStripe, PartnerLogos } from '@/components/layout/Brand'
@@ -20,30 +20,50 @@ export function VerifyPage() {
   const [era, setEra] = useState<CertEra>('post_2018')
   const [result, setResult] = useState<CertificateVerification | null>(null)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const routeValue = routeSerial?.trim() ?? ''
+  const [loading, setLoading] = useState(!!routeValue)
+  // Only the newest lookup may update the page; a slow older reply is ignored
+  const requestId = useRef(0)
 
-  const handleVerify = async (value?: string, eraOverride?: CertEra) => {
-    const s = (value ?? serial).trim()
+  const runLookup = (s: string, e: CertEra) => {
+    const id = ++requestId.current
+    verifyCertificate(s, e)
+      .then((r) => { if (id === requestId.current) setResult(r) })
+      .catch((err) => {
+        if (id === requestId.current) {
+          setError(getApiErrorMessage(err, 'Certificate not found. Check the serial number and period.'))
+        }
+      })
+      .finally(() => { if (id === requestId.current) setLoading(false) })
+  }
+
+  const handleVerify = () => {
+    const s = serial.trim()
     if (!s) return
     setLoading(true)
     setError('')
     setResult(null)
-    try {
-      setResult(await verifyCertificate(s, eraOverride ?? era))
-    } catch (err) {
-      setError(getApiErrorMessage(err, 'Certificate not found. Check the serial number and period.'))
-    } finally {
-      setLoading(false)
+    runLookup(s, era)
+  }
+
+  // Opening /verify/:serial (e.g. from a certificate QR code) checks it straight away.
+  // Reset the form during render when the link changes, then fetch in the effect.
+  const [lastRouteValue, setLastRouteValue] = useState(routeValue)
+  if (routeValue !== lastRouteValue) {
+    setLastRouteValue(routeValue)
+    if (routeValue) {
+      setSerial(routeValue)
+      setLoading(true)
+      setError('')
+      setResult(null)
     }
   }
 
   useEffect(() => {
-    if (routeSerial) {
-      setSerial(routeSerial)
-      handleVerify(routeSerial)
-    }
+    if (routeValue) runLookup(routeValue, era)
+    // Re-run only when the link changes, not when the period toggle changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeSerial])
+  }, [routeValue])
 
   return (
     <div className="min-h-screen bg-surface">

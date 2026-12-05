@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { BrandLogo, KenyaStripe, PartnerLogos } from '@/components/layout/Brand'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { getApiErrorMessage } from '@/lib/utils'
+import { formErrorSummary } from '@/lib/form'
 import { AlertCircle, GraduationCap, ShieldCheck, Users } from 'lucide-react'
 
 const schema = z.object({
@@ -26,18 +27,24 @@ const features = [
 export function LoginPage() {
   const { login, user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  // Return to the page that sent the user here (e.g. after the session expired)
+  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+  const from = fromState?.pathname && fromState.pathname !== '/login'
+    ? `${fromState.pathname}${fromState.search ?? ''}`
+    : '/dashboard'
   const [error, setError] = useState('')
   const { register, handleSubmit, formState: { isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
-  if (user) return <Navigate to="/dashboard" replace />
+  if (user) return <Navigate to={from} replace />
 
   const onSubmit = async (data: FormData) => {
     setError('')
     try {
       await login(data.username, data.password)
-      navigate('/dashboard', { replace: true })
+      navigate(from, { replace: true })
     } catch (err) {
       setError(getApiErrorMessage(err, 'Login failed. Check your credentials.'))
     }
@@ -80,7 +87,7 @@ export function LoginPage() {
           <div className="mb-8 md:hidden"><BrandLogo /></div>
           <h2 className="text-2xl font-black text-gray-900">Welcome back</h2>
           <p className="mt-1 text-sm text-gray-500">Sign in to your TrainSMART account</p>
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-5">
+          <form onSubmit={handleSubmit(onSubmit, (errs) => setError(formErrorSummary(errs)))} className="mt-8 space-y-5">
             <div className="space-y-1.5">
               <Label htmlFor="username" className="text-sm font-semibold text-gray-700">Username</Label>
               <Input id="username" autoComplete="username" autoFocus className="h-11" {...register('username')} />

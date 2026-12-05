@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { createFacility, listFacilities, updateFacility } from '@/api/catalogs'
@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getApiErrorMessage } from '@/lib/utils'
+import { formErrorSummary } from '@/lib/form'
 import { Building2, ChevronLeft, ChevronRight } from 'lucide-react'
 
 const PAGE_SIZE = 50
@@ -48,10 +49,11 @@ export function FacilitiesPage() {
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
-  const { register, handleSubmit, setValue, watch, reset, formState: { isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, control, reset, formState: { isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { county: 'Nairobi' },
   })
+  const watched = useWatch({ control })
 
   const createMut = useMutation({
     mutationFn: createFacility,
@@ -67,7 +69,11 @@ export function FacilitiesPage() {
   const toggleMut = useMutation({
     mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
       updateFacility(id, { is_active }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['facilities'] }),
+    onSuccess: () => {
+      setError('')
+      queryClient.invalidateQueries({ queryKey: ['facilities'] })
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
   })
 
   return (
@@ -108,7 +114,7 @@ export function FacilitiesPage() {
                 ...d,
                 mfl_code: d.mfl_code || undefined,
                 facility_type: d.facility_type || undefined,
-              }))}
+              }), (errs) => setError(formErrorSummary(errs)))}
               className="grid gap-4 sm:grid-cols-2"
             >
               <div className="space-y-2 sm:col-span-2">
@@ -117,7 +123,7 @@ export function FacilitiesPage() {
               </div>
               <div className="space-y-2">
                 <Label>County</Label>
-                <Select value={watch('county')} onValueChange={(v) => setValue('county', v)}>
+                <Select value={watched.county} onValueChange={(v) => setValue('county', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {KENYA_COUNTIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}

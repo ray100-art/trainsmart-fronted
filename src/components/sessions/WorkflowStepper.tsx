@@ -1,5 +1,6 @@
 import type { TrainingSession } from '@/types'
-import { Badge, statusBadgeVariant } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
+import { statusBadgeVariant } from '@/lib/status'
 import { CheckCircle2, Circle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 

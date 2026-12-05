@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { createPerson, listPeople, updatePerson, importPeopleCsv } from '@/api/people'
@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { getApiErrorMessage } from '@/lib/utils'
+import { formErrorSummary } from '@/lib/form'
 import type { Person } from '@/types'
 import { ChevronLeft, ChevronRight, Pencil, Upload, UserPlus, Users } from 'lucide-react'
 
@@ -59,15 +60,6 @@ export function PeoplePage() {
     user.role === 'ROLE_SYSTEM_ADMIN'
   )
 
-  const formCounty = countyLocked ? (user?.county ?? '') : (editing?.county || countyFilter || user?.county || 'Nairobi')
-
-  const { data: facilitiesData } = useQuery({
-    queryKey: ['facilities', formCounty],
-    queryFn: () => listFacilities({ county: formCounty || undefined, active_only: true, limit: 200 }),
-    enabled: !!formCounty,
-  })
-  const facilities = facilitiesData?.items ?? []
-
   const { data, isLoading } = useQuery({
     queryKey: ['people', search, countyFilter, page, user?.role],
     queryFn: () => listPeople({
@@ -83,13 +75,23 @@ export function PeoplePage() {
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
-  const { register, handleSubmit, setValue, watch, reset, formState: { isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, control, reset, formState: { isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: {
       gender: 'Male',
       county: user?.county ?? 'Nairobi',
     },
   })
+  const watched = useWatch({ control })
+  // Facilities offered in the form follow the county chosen in the form
+  const formCounty = countyLocked ? (user?.county ?? '') : (watched.county || user?.county || 'Nairobi')
+
+  const { data: facilitiesData } = useQuery({
+    queryKey: ['facilities', formCounty],
+    queryFn: () => listFacilities({ county: formCounty || undefined, active_only: true, limit: 200 }),
+    enabled: !!formCounty,
+  })
+  const facilities = useMemo(() => facilitiesData?.items ?? [], [facilitiesData])
 
   const openCreate = () => {
     setEditing(null)
@@ -186,10 +188,10 @@ export function PeoplePage() {
 
   const facilityOptions = useMemo(() => {
     const names = facilities.map((f) => f.name)
-    const current = watch('facility')
+    const current = watched.facility
     if (current && !names.includes(current)) names.unshift(current)
     return names
-  }, [facilities, watch('facility')])
+  }, [facilities, watched.facility])
 
   return (
     <div className="space-y-6">
@@ -243,14 +245,14 @@ export function PeoplePage() {
             <CardTitle className="text-base">{editing ? 'Edit person' : 'New person'}</CardTitle>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={handleSubmit(onSubmit, (errs) => setError(formErrorSummary(errs)))} className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>National ID</Label>
                 <Input {...register('national_id')} disabled={!!editing} />
               </div>
               <div className="space-y-2">
                 <Label>Gender</Label>
-                <Select value={watch('gender')} onValueChange={(v) => setValue('gender', v as FormData['gender'])}>
+                <Select value={watched.gender} onValueChange={(v) => setValue('gender', v as FormData['gender'])}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {GENDERS.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
@@ -278,7 +280,7 @@ export function PeoplePage() {
                 {countyLocked ? (
                   <Input value={user?.county ?? ''} disabled readOnly />
                 ) : (
-                  <Select value={watch('county')} onValueChange={(v) => { setValue('county', v); setValue('facility', '') }}>
+                  <Select value={watched.county} onValueChange={(v) => { setValue('county', v); setValue('facility', '') }}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {KENYA_COUNTIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -289,7 +291,7 @@ export function PeoplePage() {
               <div className="space-y-2">
                 <Label>Facility</Label>
                 {facilityOptions.length > 0 ? (
-                  <Select value={watch('facility') || undefined} onValueChange={(v) => setValue('facility', v)}>
+                  <Select value={watched.facility || undefined} onValueChange={(v) => setValue('facility', v)}>
                     <SelectTrigger><SelectValue placeholder="Select facility" /></SelectTrigger>
                     <SelectContent>
                       {facilityOptions.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}

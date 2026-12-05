@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { getApiErrorMessage } from '@/lib/utils'
+import { formErrorSummary } from '@/lib/form'
 import { HandCoins } from 'lucide-react'
 
 const schema = z.object({
@@ -50,7 +51,11 @@ export function SponsorsPage() {
   const toggleMut = useMutation({
     mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
       updateSponsor(id, { is_active }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['sponsors'] }),
+    onSuccess: () => {
+      setError('')
+      queryClient.invalidateQueries({ queryKey: ['sponsors'] })
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
   })
 
   return (
@@ -75,7 +80,7 @@ export function SponsorsPage() {
                 ...d,
                 code: d.code || undefined,
                 description: d.description || undefined,
-              }))}
+              }), (errs) => setError(formErrorSummary(errs)))}
               className="grid gap-4 sm:grid-cols-2"
             >
               <div className="space-y-2 sm:col-span-2">

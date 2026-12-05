@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { strongPassword, PASSWORD_HINT } from '@/lib/password'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { setupPassword } from '@/api/auth'
 import { useAuth } from '@/hooks/useAuth'
@@ -13,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { getApiErrorMessage } from '@/lib/utils'
 
 const schema = z.object({
-  new_password: z.string().min(8, 'At least 8 characters'),
+  new_password: strongPassword,
   confirm_password: z.string().min(1, 'Required'),
 }).refine((d) => d.new_password === d.confirm_password, {
   message: 'Passwords do not match',
@@ -28,7 +29,7 @@ export function SetupPasswordPage() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') ?? ''
   const [error, setError] = useState('')
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
@@ -81,10 +82,13 @@ export function SetupPasswordPage() {
               <div className="space-y-2">
                 <Label htmlFor="new">New password</Label>
                 <Input id="new" type="password" autoComplete="new-password" {...register('new_password')} />
+                <p className="text-xs text-gray-500">{PASSWORD_HINT}</p>
+                {errors.new_password && <p className="text-xs text-red-600">{errors.new_password.message}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="confirm">Confirm password</Label>
                 <Input id="confirm" type="password" autoComplete="new-password" {...register('confirm_password')} />
+                {errors.confirm_password && <p className="text-xs text-red-600">{errors.confirm_password.message}</p>}
               </div>
               {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
               <Button type="submit" className="w-full" disabled={isSubmitting}>

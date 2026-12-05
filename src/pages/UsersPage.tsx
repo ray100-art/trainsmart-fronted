@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { strongPassword } from '@/lib/password'
 import { activateUser, deactivateUser, listUsers, registerUser } from '@/api/auth'
 import { KENYA_COUNTIES, ROLE_LABELS } from '@/lib/constants'
 import { Button } from '@/components/ui/button'
@@ -13,12 +14,13 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { LegacyCertificateImport } from '@/components/admin/LegacyCertificateImport'
 import { getApiErrorMessage } from '@/lib/utils'
+import { formErrorSummary } from '@/lib/form'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 const schema = z.object({
   username: z.string().min(3),
   email: z.string().email(),
-  password: z.string().min(8),
+  password: strongPassword,
   full_name: z.string().min(2),
   role: z.string().min(1),
   county: z.string().min(1),
@@ -44,10 +46,11 @@ export function UsersPage() {
   const total = data?.total ?? 0
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
-  const { register, handleSubmit, setValue, watch, reset, formState: { isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, setValue, control, reset, formState: { isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
     defaultValues: { role: 'ROLE_TRAINER', county: 'Nairobi' },
   })
+  const watched = useWatch({ control })
 
   const createMut = useMutation({
     mutationFn: registerUser,
@@ -63,7 +66,11 @@ export function UsersPage() {
   const toggleMut = useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       active ? activateUser(id) : deactivateUser(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      setError('')
+      queryClient.invalidateQueries({ queryKey: ['users'] })
+    },
+    onError: (err) => setError(getApiErrorMessage(err)),
   })
 
   return (
@@ -82,7 +89,7 @@ export function UsersPage() {
         <Card>
           <CardHeader><CardTitle className="text-base">New user</CardTitle></CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmit((d) => createMut.mutate(d))} className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={handleSubmit((d) => createMut.mutate(d), (errs) => setError(formErrorSummary(errs)))} className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label>Full name</Label>
                 <Input {...register('full_name')} />
@@ -101,7 +108,7 @@ export function UsersPage() {
               </div>
               <div className="space-y-2">
                 <Label>Role</Label>
-                <Select value={watch('role')} onValueChange={(v) => setValue('role', v)}>
+                <Select value={watched.role} onValueChange={(v) => setValue('role', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {ROLES.map((r) => (
@@ -112,7 +119,7 @@ export function UsersPage() {
               </div>
               <div className="space-y-2">
                 <Label>County</Label>
-                <Select value={watch('county')} onValueChange={(v) => setValue('county', v)}>
+                <Select value={watched.county} onValueChange={(v) => setValue('county', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {KENYA_COUNTIES.map((c) => (

@@ -2,8 +2,13 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export const Select = SelectPrimitive.Root
-export const SelectValue = SelectPrimitive.Value
+export function Select(props: SelectPrimitive.SelectProps) {
+  return <SelectPrimitive.Root {...props} />
+}
+
+export function SelectValue(props: SelectPrimitive.SelectValueProps) {
+  return <SelectPrimitive.Value {...props} />
+}
 
 export function SelectTrigger({ className, children, ...props }: SelectPrimitive.SelectTriggerProps) {
   return (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
+import { strongPassword, PASSWORD_HINT } from '@/lib/password'
 import { changePassword } from '@/api/auth'
 import { useAuth } from '@/hooks/useAuth'
 import { Button } from '@/components/ui/button'
@@ -12,7 +13,7 @@ import { getApiErrorMessage } from '@/lib/utils'
 
 const schema = z.object({
   current_password: z.string().min(1, 'Required'),
-  new_password: z.string().min(8, 'At least 8 characters'),
+  new_password: strongPassword,
   confirm_password: z.string().min(1, 'Required'),
 }).refine((d) => d.new_password === d.confirm_password, {
   message: 'Passwords do not match',
@@ -25,7 +26,7 @@ export function ProfilePage() {
   const { logout } = useAuth()
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<FormData>({
+  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
@@ -58,15 +59,19 @@ export function ProfilePage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="current">Current password</Label>
-              <Input id="current" type="password" {...register('current_password')} />
+              <Input id="current" type="password" autoComplete="current-password" {...register('current_password')} />
+              {errors.current_password && <p className="text-xs text-red-600">{errors.current_password.message}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="new">New password</Label>
-              <Input id="new" type="password" {...register('new_password')} />
+              <Input id="new" type="password" autoComplete="new-password" {...register('new_password')} />
+              <p className="text-xs text-gray-500">{PASSWORD_HINT}</p>
+              {errors.new_password && <p className="text-xs text-red-600">{errors.new_password.message}</p>}
             </div>
             <div className="space-y-2">
               <Label htmlFor="confirm">Confirm new password</Label>
-              <Input id="confirm" type="password" {...register('confirm_password')} />
+              <Input id="confirm" type="password" autoComplete="new-password" {...register('confirm_password')} />
+              {errors.confirm_password && <p className="text-xs text-red-600">{errors.confirm_password.message}</p>}
             </div>
             {message && <p className="rounded-lg bg-brand-100 px-3 py-2 text-sm text-brand-700">{message}</p>}
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

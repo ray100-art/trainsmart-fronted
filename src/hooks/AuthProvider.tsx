@@ -1,21 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { login as apiLogin, logout as apiLogout, getMe } from '@/api/auth'
+import { AuthContext } from '@/hooks/auth-context'
 import type { AuthState, User, UserRole } from '@/types'
 
 /** UI profile cache only — JWT lives in httpOnly cookie, never localStorage. */
 const STORAGE_KEY = 'trainsmart_auth'
-
-interface AuthContextValue {
-  user: AuthState | null
-  profile: User | null
-  isLoading: boolean
-  login: (username: string, password: string) => Promise<void>
-  logout: () => Promise<void>
-  refreshAuth: () => Promise<void>
-  hasRole: (...roles: UserRole[]) => boolean
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null)
 
 function profileToAuth(profile: User): AuthState {
   return {
@@ -50,7 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (raw) {
         const parsed = JSON.parse(raw) as { token?: string }
         if (parsed.token) {
-          const { token: _t, ...rest } = parsed
+          // Legacy versions stored the JWT here; strip it, keep the profile cache.
+          const rest: Record<string, unknown> = { ...parsed }
+          delete rest.token
           localStorage.setItem(STORAGE_KEY, JSON.stringify(rest))
         }
       }
@@ -119,10 +110,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
-  return ctx
 }

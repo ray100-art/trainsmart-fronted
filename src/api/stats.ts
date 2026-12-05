@@ -1,3 +1,4 @@
+import { localDateStamp } from '@/lib/utils'
 import { api } from './client'
 
 export interface OverviewStats {
@@ -52,7 +53,7 @@ export async function downloadSessionsExport(county?: string) {
   const url = URL.createObjectURL(data)
   const a = document.createElement('a')
   a.href = url
-  a.download = `trainsmart-sessions-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `trainsmart-sessions-${localDateStamp()}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
@@ -65,7 +66,7 @@ export async function downloadParticipantsExport(county?: string) {
   const url = URL.createObjectURL(data)
   const a = document.createElement('a')
   a.href = url
-  a.download = `trainsmart-participants-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `trainsmart-participants-${localDateStamp()}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }

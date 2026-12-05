@@ -9,10 +9,11 @@ import { listPeople } from '@/api/people'
 import { addTrainer, issueCertificates, removeTrainer, signCertificates } from '@/api/certificates'
 import { useAuth } from '@/hooks/useAuth'
 import { hasPermission } from '@/lib/roles'
-import { CADRE_OPTIONS } from '@/lib/constants'
+import { CADRE_OPTIONS, PASS_MARK } from '@/lib/constants'
 import { ParticipantBulkImport } from '@/components/sessions/ParticipantBulkImport'
 import { WorkflowStepper } from '@/components/sessions/WorkflowStepper'
-import { Badge, statusBadgeVariant } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
+import { statusBadgeVariant } from '@/lib/status'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -26,7 +27,7 @@ import {
   ArrowLeft, Award, Printer, Trash2, MapPin, CalendarDays,
   Users, CheckCircle, XCircle, AlertTriangle, UserPlus, UserCheck, PenLine, Flag,
 } from 'lucide-react'
-import type { Participant } from '@/types'
+import type { Participant, TrainingSession } from '@/types'
 import { cn } from '@/lib/utils'
 
 export function SessionDetailPage() {
@@ -35,7 +36,8 @@ export function SessionDetailPage() {
   const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const [rejectNote, setRejectNote] = useState('')
-  const [reportForm, setReportForm] = useState({ summary: '', challenges: '', recommendations: '' })
+  const [reportDraft, setReportDraft] = useState<ReportForm | null>(null)
+  const [busy, setBusy] = useState(false)
   const [participantForm, setParticipantForm] = useState({
     name: '', cadre: CADRE_OPTIONS[0], facility: '', staff_number: '', person_id: '',
   })
@@ -55,14 +57,31 @@ export function SessionDetailPage() {
     enabled: peopleSearch.trim().length >= 2,
   })
 
-  const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ['session', sessionId] })
-    queryClient.invalidateQueries({ queryKey: ['sessions'] })
+  const invalidate = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
+    queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+  ])
+
+  // One action at a time: stops double clicks creating duplicate participants or requests
+  const runMutation = async (fn: () => Promise<unknown>) => {
+    if (busy) return
+    setError('')
+    setBusy(true)
+    // Wait for the refreshed session so buttons don't re-enable over stale data
+    try { await fn(); await invalidate() }
+    catch (err) { setError(getApiErrorMessage(err)) }
+    finally { setBusy(false) }
   }
 
-  const runMutation = async (fn: () => Promise<unknown>) => {
+  const confirmRemove = (what: string, fn: () => Promise<unknown>) => {
+    if (window.confirm(`Remove ${what} from this session? This cannot be undone.`)) runMutation(fn)
+  }
+
+  // Scores save independently of other actions so quick typing across rows is never dropped.
+  // Only the edited field is sent, so a stale value can't overwrite the other score.
+  const saveScore = async (p: Participant, field: 'pre_test_score' | 'post_test_score', value: number) => {
     setError('')
-    try { await fn(); invalidate() }
+    try { await updateScores(sessionId, p.id, { [field]: value }); await invalidate() }
     catch (err) { setError(getApiErrorMessage(err)) }
   }
 
@@ -102,10 +121,18 @@ export function SessionDetailPage() {
   const canIssueCerts    = hasPermission(user!.role, 'certificates:issue')
   const canComplete      = canManageSession && session.approval_status === 'APPROVED' && session.status !== 'COMPLETED'
   const canSignCerts     = canIssueCerts && session.certificates_issued && !session.certificates_signed
+  // Mirrors the backend: attendance, scores and trainers lock once the report is submitted,
+  // and reopen if the county rejects the report
+  const trainingLocked   = !!session.report_submitted_at && session.report_approval_status !== 'REJECTED'
+  const canEditTraining  = canManageSession && session.approval_status === 'APPROVED' && !trainingLocked
 
   const eligibleCount = session.participants.filter(
-    (p) => p.status === 'PRESENT' && (p.post_test_score ?? 0) >= 80 && !p.certificate_serial,
+    (p) => p.status === 'PRESENT' && (p.post_test_score ?? 0) >= PASS_MARK && !p.certificate_serial,
   ).length
+
+  // A rejected report is pre-filled so the trainer edits it instead of retyping everything
+  const reportForm = reportDraft ?? reportFromSession(session)
+  const setReportForm = (next: ReportForm) => setReportDraft(next)
 
   return (
     <div className="space-y-6">
@@ -200,7 +227,7 @@ export function SessionDetailPage() {
           <CardContent className="flex flex-wrap gap-3">
             <Button
               onClick={() => approveSessionMut.mutate()}
-              disabled={approveSessionMut.isPending}
+              disabled={busy || approveSessionMut.isPending}
               className="flex items-center gap-2"
             >
               <CheckCircle className="h-4 w-4" />
@@ -217,8 +244,8 @@ export function SessionDetailPage() {
               </div>
               <Button
                 variant="danger"
-                disabled={!rejectNote.trim()}
-                onClick={() => runMutation(() => rejectSession(sessionId, rejectNote))}
+                disabled={busy || !rejectNote.trim()}
+                onClick={() => runMutation(async () => { await rejectSession(sessionId, rejectNote); setRejectNote('') })}
                 className="flex items-center gap-2"
               >
                 <XCircle className="h-4 w-4" />
@@ -241,7 +268,7 @@ export function SessionDetailPage() {
             <p className="mb-3 text-sm text-brand-800">
               This session is approved. Mark it as completed when training has finished.
             </p>
-            <Button onClick={() => runMutation(() => completeSession(sessionId))}>
+            <Button disabled={busy} onClick={() => runMutation(() => completeSession(sessionId))}>
               <CheckCircle className="h-4 w-4" />
               Complete Session
             </Button>
@@ -320,10 +347,16 @@ export function SessionDetailPage() {
               </CardContent>
             </Card>
           )}
-          {canManageSession && session.approval_status === 'APPROVED' && (
+          {canManageSession && session.approval_status === 'APPROVED' && trainingLocked && (
+            <p className="rounded-xl bg-gray-50 px-4 py-3 text-sm text-gray-600 ring-1 ring-gray-200">
+              Attendance and scores are locked while the training report is under review.
+              They reopen for corrections if the report is rejected.
+            </p>
+          )}
+          {canEditTraining && (
             <ParticipantBulkImport sessionId={sessionId} onImported={invalidate} />
           )}
-          {canManageSession && session.approval_status === 'APPROVED' && (
+          {canEditTraining && (
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -337,7 +370,10 @@ export function SessionDetailPage() {
                   <Input
                     placeholder="Search by name or National ID…"
                     value={peopleSearch}
-                    onChange={(e) => setPeopleSearch(e.target.value)}
+                    onChange={(e) => {
+                      setPeopleSearch(e.target.value)
+                      if (participantForm.person_id) setParticipantForm({ ...participantForm, person_id: '' })
+                    }}
                   />
                   {peopleMatches && peopleMatches.items.length > 0 && (
                     <div className="max-h-40 overflow-y-auto rounded-lg border bg-white text-sm">
@@ -351,7 +387,7 @@ export function SessionDetailPage() {
                             setParticipantForm({
                               person_id: p.id,
                               name: fullName,
-                              cadre: p.qualification,
+                              cadre: (CADRE_OPTIONS as readonly string[]).includes(p.qualification) ? p.qualification : 'Other',
                               facility: p.facility,
                               staff_number: '',
                             })
@@ -400,7 +436,7 @@ export function SessionDetailPage() {
                 />
                 <Button
                   className="sm:col-span-2"
-                  disabled={!participantForm.person_id && (!participantForm.name || !participantForm.facility)}
+                  disabled={busy || (!participantForm.person_id && (!participantForm.name.trim() || !participantForm.facility.trim()))}
                   onClick={() => runMutation(async () => {
                     await addParticipant(sessionId, {
                       person_id: participantForm.person_id || undefined,
@@ -425,7 +461,7 @@ export function SessionDetailPage() {
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b bg-gray-50">
                 <tr>
-                  {['Name', 'Cadre', 'Attendance', 'Pre-test', 'Post-test', 'Certificate', canManageSession ? '' : null]
+                  {['Name', 'Cadre', 'Attendance', 'Pre-test', 'Post-test', 'Certificate', canEditTraining ? '' : null]
                     .filter((x) => x !== null)
                     .map((h) => (
                       <th key={h ?? 'action'} className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-widest text-gray-400">
@@ -440,11 +476,12 @@ export function SessionDetailPage() {
                     <td className="px-4 py-3 font-semibold text-gray-900">{p.name}</td>
                     <td className="px-4 py-3 text-gray-600">{p.cadre}</td>
                     <td className="px-4 py-3">
-                      {canManageSession ? (
+                      {canEditTraining ? (
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => runMutation(() => toggleAttendance(sessionId, p.id))}
-                          className="cursor-pointer transition-opacity hover:opacity-80"
+                          className="cursor-pointer transition-opacity hover:opacity-80 disabled:cursor-wait disabled:opacity-60"
                           title="Click to toggle attendance"
                         >
                           <Badge variant={statusBadgeVariant(p.status)} dot>
@@ -456,33 +493,22 @@ export function SessionDetailPage() {
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {canManageSession ? (
-                        <Input
-                          type="number"
-                          className="h-8 w-20 text-center"
-                          defaultValue={p.pre_test_score ?? ''}
-                          onBlur={(e) => {
-                            const pre = parseFloat(e.target.value) || 0
-                            runMutation(() => updateScores(sessionId, p.id, { pre_test_score: pre, post_test_score: p.post_test_score ?? 0 }))
-                          }}
-                        />
+                      {canEditTraining ? (
+                        <ScoreInput className="h-8 w-20" value={p.pre_test_score} onSave={(v) => saveScore(p, 'pre_test_score', v)} onInvalid={setError} />
                       ) : (
                         <span className="text-gray-700">{p.pre_test_score ?? '—'}</span>
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      {canManageSession ? (
-                        <Input
-                          type="number"
-                          className={cn('h-8 w-20 text-center', p.post_test_score != null && p.post_test_score >= 80 ? 'border-brand-300 bg-brand-50 text-brand-800' : '')}
-                          defaultValue={p.post_test_score ?? ''}
-                          onBlur={(e) => {
-                            const post = parseFloat(e.target.value) || 0
-                            runMutation(() => updateScores(sessionId, p.id, { pre_test_score: p.pre_test_score ?? 0, post_test_score: post }))
-                          }}
+                      {canEditTraining ? (
+                        <ScoreInput
+                          className={cn('h-8 w-20', p.post_test_score != null && p.post_test_score >= PASS_MARK ? 'border-brand-300 bg-brand-50 text-brand-800' : '')}
+                          value={p.post_test_score}
+                          onSave={(v) => saveScore(p, 'post_test_score', v)}
+                          onInvalid={setError}
                         />
                       ) : (
-                        <span className={cn('font-medium', p.post_test_score != null && p.post_test_score >= 80 ? 'text-brand-700' : 'text-gray-700')}>
+                        <span className={cn('font-medium', p.post_test_score != null && p.post_test_score >= PASS_MARK ? 'text-brand-700' : 'text-gray-700')}>
                           {p.post_test_score ?? '—'}
                         </span>
                       )}
@@ -490,12 +516,13 @@ export function SessionDetailPage() {
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-brand-700">
                       {p.certificate_serial ?? '—'}
                     </td>
-                    {canManageSession && (
+                    {canEditTraining && (
                       <td className="px-4 py-3">
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          onClick={() => runMutation(() => removeParticipant(sessionId, p.id))}
+                          disabled={busy}
+                          onClick={() => confirmRemove(p.name, () => removeParticipant(sessionId, p.id))}
                           className="text-red-400 hover:bg-red-50 hover:text-red-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -529,11 +556,12 @@ export function SessionDetailPage() {
                     <p className="truncate font-semibold text-gray-900">{p.name}</p>
                     <p className="text-xs text-gray-500">{p.cadre}</p>
                   </div>
-                  {canManageSession ? (
+                  {canEditTraining ? (
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => runMutation(() => toggleAttendance(sessionId, p.id))}
-                      className="shrink-0"
+                      className="shrink-0 disabled:opacity-60"
                     >
                       <Badge variant={statusBadgeVariant(p.status)} dot>{p.status}</Badge>
                     </button>
@@ -544,39 +572,23 @@ export function SessionDetailPage() {
                 <div className="mt-3 grid grid-cols-2 gap-3">
                   <div className="space-y-1">
                     <Label className="text-[11px] uppercase tracking-wide text-gray-400">Pre-test</Label>
-                    {canManageSession ? (
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        className="h-11 text-center"
-                        defaultValue={p.pre_test_score ?? ''}
-                        onBlur={(e) => {
-                          const pre = parseFloat(e.target.value) || 0
-                          runMutation(() => updateScores(sessionId, p.id, { pre_test_score: pre, post_test_score: p.post_test_score ?? 0 }))
-                        }}
-                      />
+                    {canEditTraining ? (
+                      <ScoreInput className="h-11" value={p.pre_test_score} onSave={(v) => saveScore(p, 'pre_test_score', v)} onInvalid={setError} />
                     ) : (
                       <p className="text-sm text-gray-700">{p.pre_test_score ?? '—'}</p>
                     )}
                   </div>
                   <div className="space-y-1">
                     <Label className="text-[11px] uppercase tracking-wide text-gray-400">Post-test</Label>
-                    {canManageSession ? (
-                      <Input
-                        type="number"
-                        inputMode="decimal"
-                        className={cn(
-                          'h-11 text-center',
-                          p.post_test_score != null && p.post_test_score >= 80 ? 'border-brand-300 bg-brand-50 text-brand-800' : '',
-                        )}
-                        defaultValue={p.post_test_score ?? ''}
-                        onBlur={(e) => {
-                          const post = parseFloat(e.target.value) || 0
-                          runMutation(() => updateScores(sessionId, p.id, { pre_test_score: p.pre_test_score ?? 0, post_test_score: post }))
-                        }}
+                    {canEditTraining ? (
+                      <ScoreInput
+                        className={cn('h-11', p.post_test_score != null && p.post_test_score >= PASS_MARK ? 'border-brand-300 bg-brand-50 text-brand-800' : '')}
+                        value={p.post_test_score}
+                        onSave={(v) => saveScore(p, 'post_test_score', v)}
+                        onInvalid={setError}
                       />
                     ) : (
-                      <p className={cn('text-sm font-medium', p.post_test_score != null && p.post_test_score >= 80 ? 'text-brand-700' : 'text-gray-700')}>
+                      <p className={cn('text-sm font-medium', p.post_test_score != null && p.post_test_score >= PASS_MARK ? 'text-brand-700' : 'text-gray-700')}>
                         {p.post_test_score ?? '—'}
                       </p>
                     )}
@@ -586,11 +598,12 @@ export function SessionDetailPage() {
                   <p className="font-mono text-xs font-semibold text-brand-700">
                     {p.certificate_serial ?? 'No certificate'}
                   </p>
-                  {canManageSession && (
+                  {canEditTraining && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => runMutation(() => removeParticipant(sessionId, p.id))}
+                      disabled={busy}
+                          onClick={() => confirmRemove(p.name, () => removeParticipant(sessionId, p.id))}
                       className="text-red-500 hover:bg-red-50 hover:text-red-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -605,7 +618,7 @@ export function SessionDetailPage() {
 
         {/* Trainers tab */}
         <TabsContent value="trainers" className="mt-4 space-y-4">
-          {canManageSession && (
+          {canEditTraining && (
             <Card>
               <CardHeader>
                 <div className="flex items-center gap-2">
@@ -635,7 +648,7 @@ export function SessionDetailPage() {
                 />
                 <Button
                   className="sm:col-span-3"
-                  disabled={!trainerForm.name || !trainerForm.phone}
+                  disabled={busy || !trainerForm.name.trim() || !trainerForm.phone.trim()}
                   onClick={() => runMutation(async () => {
                     await addTrainer(sessionId, trainerForm)
                     setTrainerForm({ name: '', cadre: CADRE_OPTIONS[0], phone: '' })
@@ -663,11 +676,12 @@ export function SessionDetailPage() {
                     <p className="text-xs text-gray-500">{t.cadre} · {t.phone}</p>
                   </div>
                 </div>
-                {canManageSession && (
+                {canEditTraining && (
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    onClick={() => runMutation(() => removeTrainer(sessionId, t.id))}
+                    disabled={busy}
+                    onClick={() => confirmRemove(t.name, () => removeTrainer(sessionId, t.id))}
                     className="text-red-400 hover:bg-red-50 hover:text-red-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -750,8 +764,8 @@ export function SessionDetailPage() {
                     />
                   </div>
                   <Button
-                    disabled={!reportForm.summary.trim()}
-                    onClick={() => runMutation(() => submitReport(sessionId, reportForm))}
+                    disabled={busy || !reportForm.summary.trim()}
+                    onClick={() => runMutation(async () => { await submitReport(sessionId, reportForm); setReportDraft(null) })}
                   >
                     {session.report_approval_status === 'REJECTED' ? 'Resubmit Report' : 'Submit Report'}
                   </Button>
@@ -768,6 +782,7 @@ export function SessionDetailPage() {
               {canApprove && session.report_submitted_at && session.report_approval_status === 'PENDING' && (
                 <div className="flex flex-wrap gap-3 rounded-xl bg-amber-50 px-4 py-4 ring-1 ring-amber-200">
                   <Button
+                    disabled={busy}
                     onClick={() => runMutation(() => approveReport(sessionId))}
                     className="flex items-center gap-2"
                   >
@@ -781,8 +796,8 @@ export function SessionDetailPage() {
                     </div>
                     <Button
                       variant="danger"
-                      disabled={!rejectNote.trim()}
-                      onClick={() => runMutation(() => rejectReport(sessionId, rejectNote))}
+                      disabled={busy || !rejectNote.trim()}
+                      onClick={() => runMutation(async () => { await rejectReport(sessionId, rejectNote); setRejectNote('') })}
                       className="flex items-center gap-2"
                     >
                       <XCircle className="h-4 w-4" />
@@ -817,7 +832,7 @@ export function SessionDetailPage() {
                   {canSignCerts && (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
                       <p className="text-sm text-amber-900">Certificates are awaiting national signature.</p>
-                      <Button onClick={() => runMutation(() => signCertificates(sessionId))}>
+                      <Button disabled={busy} onClick={() => runMutation(() => signCertificates(sessionId))}>
                         <PenLine className="h-4 w-4" />
                         Sign Certificates
                       </Button>
@@ -829,12 +844,12 @@ export function SessionDetailPage() {
                   <p className="text-sm text-gray-600">
                     <span className="font-bold text-brand-700">{eligibleCount}</span> eligible
                     participant{eligibleCount !== 1 ? 's' : ''}{' '}
-                    <span className="text-gray-400">(PRESENT + post-test ≥ 80%)</span>
+                    <span className="text-gray-400">(PRESENT + post-test ≥ {PASS_MARK}%)</span>
                   </p>
                   {canIssueCerts && session.report_approval_status === 'APPROVED' && (
                     <Button
                       onClick={() => runMutation(() => issueCertificates(sessionId))}
-                      disabled={eligibleCount === 0}
+                      disabled={busy || eligibleCount === 0}
                     >
                       <Award className="h-4 w-4" />
                       Issue Certificates
@@ -892,5 +907,56 @@ export function SessionDetailPage() {
         </div>
       )}
     </div>
+  )
+}
+
+type ReportForm = { summary: string; challenges: string; recommendations: string }
+
+function reportFromSession(session: TrainingSession): ReportForm {
+  if (session.report_approval_status !== 'REJECTED') return { summary: '', challenges: '', recommendations: '' }
+  return {
+    summary: session.report_summary ?? '',
+    challenges: session.report_challenges ?? '',
+    recommendations: session.report_recommendations ?? '',
+  }
+}
+
+/**
+ * Score box that saves on blur, but only when the value really changed.
+ * A blank box keeps the saved score (it is never turned into 0), and
+ * values outside 0–100 are refused before reaching the server.
+ */
+function ScoreInput({ value, onSave, onInvalid, className }: {
+  value: number | null | undefined
+  onSave: (v: number) => void
+  onInvalid: (message: string) => void
+  className?: string
+}) {
+  const saved = value ?? null
+  return (
+    <Input
+      key={saved ?? 'empty'}
+      type="number"
+      inputMode="decimal"
+      min={0}
+      max={100}
+      step="any"
+      className={cn('text-center', className)}
+      defaultValue={saved ?? ''}
+      onBlur={(e) => {
+        const raw = e.target.value.trim()
+        if (raw === '') {
+          e.target.value = saved == null ? '' : String(saved)
+          return
+        }
+        const v = Number(raw)
+        if (!Number.isFinite(v) || v < 0 || v > 100) {
+          onInvalid('Scores must be between 0 and 100.')
+          e.target.value = saved == null ? '' : String(saved)
+          return
+        }
+        if (v !== saved) onSave(v)
+      }}
+    />
   )
 }
