@@ -8,6 +8,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { SetupPasswordPage } from '@/pages/SetupPasswordPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { VerifyPage } from '@/pages/VerifyPage'
+import { NotFoundPage } from '@/pages/NotFoundPage'
 import { hasPermission, hasAnyPermission } from '@/lib/roles'
 
 const DashboardPage = lazy(() =>
@@ -195,7 +196,7 @@ function AppRoutes() {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Suspense>
   )
