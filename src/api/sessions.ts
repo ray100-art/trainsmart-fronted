@@ -50,11 +50,12 @@ export async function createSession(payload: {
 
 export async function updateSession(sessionId: string, payload: Partial<{
   title: string
+  program_id: string
   county: string
   facility: string
   venue: string
   funding_source: string
-  sponsor_id: string | null
+  sponsor_id: string
   start_date: string
   end_date: string
   status: string

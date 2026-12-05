@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -29,15 +30,16 @@ type FormData = z.infer<typeof schema>
 export function FacilitiesPage() {
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search.trim())
   const [countyFilter, setCountyFilter] = useState('')
   const [showForm, setShowForm] = useState(false)
   const [error, setError] = useState('')
   const [page, setPage] = useState(0)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['facilities', search, countyFilter, page],
+    queryKey: ['facilities', debouncedSearch, countyFilter, page],
     queryFn: () => listFacilities({
-      q: search || undefined,
+      q: debouncedSearch || undefined,
       county: countyFilter || undefined,
       active_only: false,
       skip: page * PAGE_SIZE,

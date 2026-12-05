@@ -24,6 +24,9 @@ const SessionsPage = lazy(() =>
 const SessionCreatePage = lazy(() =>
   import('@/pages/SessionCreatePage').then((m) => ({ default: m.SessionCreatePage })),
 )
+const SessionEditPage = lazy(() =>
+  import('@/pages/SessionCreatePage').then((m) => ({ default: m.SessionEditPage })),
+)
 const SessionDetailPage = lazy(() =>
   import('@/pages/SessionDetailPage').then((m) => ({ default: m.SessionDetailPage })),
 )
@@ -128,6 +131,14 @@ function AppRoutes() {
               }
             />
             <Route path="/sessions/:sessionId" element={<SessionDetailPage />} />
+            <Route
+              path="/sessions/:sessionId/edit"
+              element={
+                <RoleGuard permission="sessions:create">
+                  <SessionEditPage />
+                </RoleGuard>
+              }
+            />
             <Route
               path="/people"
               element={

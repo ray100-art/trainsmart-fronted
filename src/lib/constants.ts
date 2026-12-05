@@ -9,6 +9,8 @@ export const KENYA_COUNTIES = [
 ] as const
 
 export const SESSION_STATUSES = ['UPCOMING', 'IN_PROGRESS', 'COMPLETED'] as const
+/** Statuses a user may pick; COMPLETED is set by the workflow. */
+export const EDITABLE_SESSION_STATUSES = ['UPCOMING', 'IN_PROGRESS'] as const
 export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'] as const
 
 export const ROLE_LABELS: Record<string, string> = {

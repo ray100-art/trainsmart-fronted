@@ -92,6 +92,7 @@ export interface MoodleInfo {
 export interface SessionSummary {
   id: string
   title: string
+  created_by?: string | null
   program_id?: string | null
   program_code?: string | null
   program_name?: string | null

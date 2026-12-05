@@ -29,7 +29,9 @@ export function LoginPage() {
   const navigate = useNavigate()
   const location = useLocation()
   // Return to the page that sent the user here (e.g. after the session expired)
-  const fromState = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+  const routeState = location.state as { from?: { pathname?: string; search?: string }; notice?: string } | null
+  const fromState = routeState?.from
+  const notice = routeState?.notice
   const from = fromState?.pathname && fromState.pathname !== '/login'
     ? `${fromState.pathname}${fromState.search ?? ''}`
     : '/dashboard'
@@ -96,6 +98,11 @@ export function LoginPage() {
               <Label htmlFor="password" className="text-sm font-semibold text-gray-700">Password</Label>
               <Input id="password" type="password" autoComplete="current-password" className="h-11" {...register('password')} />
             </div>
+            {notice && !error && (
+              <div role="status" className="rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-800 ring-1 ring-brand-200">
+                {notice}
+              </div>
+            )}
             {error && (
               <div className="flex items-start gap-2.5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />

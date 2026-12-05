@@ -20,7 +20,7 @@ export function ReportsPage() {
   const countyFilter = county || undefined
   const isCountyLocked = user?.role === 'ROLE_COUNTY_OFFICER'
 
-  const { data: stats, isLoading } = useQuery({
+  const { data: stats, isLoading, isError } = useQuery({
     queryKey: ['analytics', countyFilter],
     queryFn: () => getAnalyticsStats(countyFilter),
     enabled: !!user && hasPermission(user.role, 'analytics:view'),
@@ -99,6 +99,10 @@ export function ReportsPage() {
 
       {isLoading ? (
         <div className="h-48 animate-pulse rounded-xl bg-gray-100" />
+      ) : isError ? (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-8 text-center text-sm text-red-700">
+          Could not load analytics. Please refresh the page to try again.
+        </p>
       ) : stats && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

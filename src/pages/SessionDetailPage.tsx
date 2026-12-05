@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import {
@@ -25,14 +26,14 @@ import { formatDate, getApiErrorMessage } from '@/lib/utils'
 import { CertificatePrint } from '@/components/certificates/CertificatePrint'
 import {
   ArrowLeft, Award, Printer, Trash2, MapPin, CalendarDays,
-  Users, CheckCircle, XCircle, AlertTriangle, UserPlus, UserCheck, PenLine, Flag,
+  Users, CheckCircle, XCircle, AlertTriangle, UserPlus, UserCheck, PenLine, Flag, Pencil,
 } from 'lucide-react'
 import type { Participant, TrainingSession } from '@/types'
 import { cn } from '@/lib/utils'
 
 export function SessionDetailPage() {
   const { sessionId = '' } = useParams()
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const queryClient = useQueryClient()
   const [error, setError] = useState('')
   const [rejectNote, setRejectNote] = useState('')
@@ -42,6 +43,7 @@ export function SessionDetailPage() {
     name: '', cadre: CADRE_OPTIONS[0], facility: '', staff_number: '', person_id: '',
   })
   const [peopleSearch, setPeopleSearch] = useState('')
+  const debouncedPeopleSearch = useDebouncedValue(peopleSearch.trim())
   const [trainerForm, setTrainerForm] = useState({ name: '', cadre: CADRE_OPTIONS[0], phone: '' })
   const [printTarget, setPrintTarget] = useState<Participant | null>(null)
 
@@ -52,14 +54,20 @@ export function SessionDetailPage() {
   })
 
   const { data: peopleMatches } = useQuery({
-    queryKey: ['people', 'picker', peopleSearch, user?.county],
-    queryFn: () => listPeople({ q: peopleSearch, county: user?.county, limit: 8 }),
-    enabled: peopleSearch.trim().length >= 2,
+    // Only people from the session's county can be enrolled (the backend enforces this)
+    queryKey: ['people', 'picker', debouncedPeopleSearch, session?.county],
+    queryFn: () => listPeople({ q: debouncedPeopleSearch, county: session?.county, limit: 8 }),
+    // Don't search again for the label shown after a person was picked
+    enabled: debouncedPeopleSearch.length >= 2 && !participantForm.person_id,
   })
 
   const invalidate = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ['session', sessionId] }),
     queryClient.invalidateQueries({ queryKey: ['sessions'] }),
+    // Dashboard counts and the certificate pipeline depend on session state too
+    queryClient.invalidateQueries({ queryKey: ['stats'] }),
+    queryClient.invalidateQueries({ queryKey: ['analytics'] }),
+    queryClient.invalidateQueries({ queryKey: ['certificates-pipeline'] }),
   ])
 
   // One action at a time: stops double clicks creating duplicate participants or requests
@@ -125,6 +133,9 @@ export function SessionDetailPage() {
   // and reopen if the county rejects the report
   const trainingLocked   = !!session.report_submitted_at && session.report_approval_status !== 'REJECTED'
   const canEditTraining  = canManageSession && session.approval_status === 'APPROVED' && !trainingLocked
+  // The backend lets only the creator (or a system admin) edit session details
+  const isOwner          = (!!profile && profile.id === session.created_by) || user!.role === 'ROLE_SYSTEM_ADMIN'
+  const canEditDetails   = canManageSession && isOwner && !trainingLocked
 
   const eligibleCount = session.participants.filter(
     (p) => p.status === 'PRESENT' && (p.post_test_score ?? 0) >= PASS_MARK && !p.certificate_serial,
@@ -184,7 +195,12 @@ export function SessionDetailPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {canEditDetails && (
+              <Button variant="outline" size="sm" asChild>
+                <Link to={`/sessions/${sessionId}/edit`}><Pencil className="h-3.5 w-3.5" />Edit</Link>
+              </Button>
+            )}
             <Badge variant={statusBadgeVariant(session.status)} dot>
               {session.status.replace(/_/g, ' ')}
             </Badge>
@@ -200,6 +216,23 @@ export function SessionDetailPage() {
         <div className="flex items-start gap-3 rounded-xl bg-red-50 px-4 py-3 ring-1 ring-red-200">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
           <p className="text-sm text-red-700">{error}</p>
+        </div>
+      )}
+
+      {session.approval_status === 'REJECTED' && (
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 ring-1 ring-red-200">
+          <div className="flex items-start gap-3">
+            <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+            <div className="text-sm text-red-800">
+              <p className="font-semibold">The county rejected this session</p>
+              {session.approval_note && <p className="mt-0.5">Reason: {session.approval_note}</p>}
+            </div>
+          </div>
+          {canEditDetails && (
+            <Button size="sm" asChild>
+              <Link to={`/sessions/${sessionId}/edit`}><Pencil className="h-3.5 w-3.5" />Edit &amp; resubmit</Link>
+            </Button>
+          )}
         </div>
       )}
 

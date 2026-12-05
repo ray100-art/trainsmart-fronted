@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { listSessions } from '@/api/sessions'
@@ -18,17 +19,18 @@ export function SessionsPage() {
   const { user } = useAuth()
   const [countyFilter, setCountyFilter] = useState('')
   const [search, setSearch] = useState('')
+  const debouncedSearch = useDebouncedValue(search.trim())
   const [approvalFilter, setApprovalFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [page, setPage] = useState(0)
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ['sessions', countyFilter, search, approvalFilter, statusFilter, user?.role, page],
+    queryKey: ['sessions', countyFilter, debouncedSearch, approvalFilter, statusFilter, user?.role, page],
     queryFn: () => {
       const county = countyFilter || (user && isCountyScopedRole(user.role) ? user.county : undefined)
       return listSessions({
         county,
-        q: search || undefined,
+        q: debouncedSearch || undefined,
         approval_status: approvalFilter || undefined,
         status: statusFilter || undefined,
         skip: page * PAGE_SIZE,

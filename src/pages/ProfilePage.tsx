@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -24,20 +25,20 @@ type FormData = z.infer<typeof schema>
 
 export function ProfilePage() {
   const { logout } = useAuth()
-  const [message, setMessage] = useState('')
+  const navigate = useNavigate()
   const [error, setError] = useState('')
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<FormData>({
     resolver: zodResolver(schema),
   })
 
   const onSubmit = async (data: FormData) => {
-    setMessage('')
     setError('')
     try {
       await changePassword(data.current_password, data.new_password)
-      setMessage('Password updated. Please sign in again.')
       reset()
       await logout()
+      // Show the confirmation on the sign-in page; this page unmounts on logout
+      navigate('/login', { replace: true, state: { notice: 'Password updated. Please sign in with your new password.' } })
     } catch (err) {
       setError(getApiErrorMessage(err))
     }
@@ -73,7 +74,6 @@ export function ProfilePage() {
               <Input id="confirm" type="password" autoComplete="new-password" {...register('confirm_password')} />
               {errors.confirm_password && <p className="text-xs text-red-600">{errors.confirm_password.message}</p>}
             </div>
-            {message && <p className="rounded-lg bg-brand-100 px-3 py-2 text-sm text-brand-700">{message}</p>}
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Updating…' : 'Update Password'}

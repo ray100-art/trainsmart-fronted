@@ -45,6 +45,7 @@ export function CertificatesPage() {
       queryClient.invalidateQueries({ queryKey: ['certificates-pipeline'] })
       queryClient.invalidateQueries({ queryKey: ['session'] })
       queryClient.invalidateQueries({ queryKey: ['sessions'] })
+      queryClient.invalidateQueries({ queryKey: ['stats'] })
       setError('')
     },
     onError: (err) => setError(getApiErrorMessage(err)),
