@@ -4,12 +4,12 @@ React + TypeScript dashboard for **TrainSMART**, a national registry for healthc
 Kenya. Staff use it to run training sessions, record attendance and scores, move certificates through
 approval, and verify certificates publicly.
 
-> **Status:** independently designed and built by [Brian Ndung'u](https://github.com/ray100-art) as a
+> **Status:** independently designed and built by [Brian Ndung'u](https://github.com/briandungu) as a
 > proposed replacement for NASCOP's legacy TrainSMART registry. It is **not** an official Ministry of
 > Health deployment. The live instance is a demo.
 
 **Live demo:** [trainsmart-fronted.vercel.app](https://trainsmart-fronted.vercel.app) ·
-**Backend API:** [ray100-art/trainsmart-backend](https://github.com/ray100-art/trainsmart-backend)
+**Backend API:** [briandungu/trainsmart-backend](https://github.com/briandungu/trainsmart-backend)
 
 `React 19` `TypeScript` `Vite` `TanStack Query` `React Hook Form` `Zod` `Tailwind CSS v4` `Radix UI` `Vercel`
 
@@ -43,7 +43,7 @@ cp .env.example .env      # VITE_API_URL=http://localhost:8000/api/v1
 npm run dev               # http://localhost:5173
 ```
 
-The [backend](https://github.com/ray100-art/trainsmart-backend) must be running.
+The [backend](https://github.com/briandungu/trainsmart-backend) must be running.
 
 | Command | Purpose |
 |---------|---------|
